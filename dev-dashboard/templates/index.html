@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MapReduce Dev Dashboard</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🚀 MapReduce Dev Dashboard</h1>
+      <p class="subtitle">Manage the development stack</p>
+    </header>
+
+    <div class="content">
+      <!-- Mode Selector -->
+      <div class="mode-selector">
+        <label>Deployment Mode:</label>
+        <div class="radio-group">
+          <label><input type="radio" name="mode" value="local" checked onchange="updateMode()"> Local Dev</label>
+          <label><input type="radio" name="mode" value="k8s" onchange="updateMode()"> Kubernetes</label>
+        </div>
+      </div>
+
+      <!-- Tabs -->
+      <div class="tabs">
+        <button class="tab-btn active" onclick="switchTab('status')">📊 Status</button>
+        <button class="tab-btn" onclick="switchTab('build')">🔨 Build</button>
+        <button class="tab-btn" onclick="switchTab('run')">▶️ Run</button>
+        <button class="tab-btn" onclick="switchTab('logs')">📝 Logs</button>
+      </div>
+
+      <!-- Status Tab -->
+      <div id="status-tab" class="tab-content active">
+        <h2>Service Status</h2>
+        <div class="status-grid">
+          <div class="status-card">
+            <h3>UI Service</h3>
+            <div class="status-value" id="ui-status">
+              <div class="spinner"></div>
+            </div>
+            <code>http://localhost:8080</code>
+          </div>
+          <div class="status-card">
+            <h3>Manager Service</h3>
+            <div class="status-value" id="manager-status">
+              <div class="spinner"></div>
+            </div>
+            <code>http://localhost:8081</code>
+          </div>
+          <div class="status-card">
+            <h3>Keycloak</h3>
+            <div class="status-value" id="keycloak-status">
+              <div class="spinner"></div>
+            </div>
+            <code>http://localhost:30180</code>
+          </div>
+        </div>
+        <button class="btn btn-primary" onclick="refreshStatus()">🔄 Refresh Status</button>
+      </div>
+
+      <!-- Build Tab -->
+      <div id="build-tab" class="tab-content">
+        <h2>Build Operations</h2>
+        <div class="button-group">
+          <button class="btn btn-secondary" onclick="runBuild('tests')">Run Tests</button>
+          <button class="btn btn-secondary" onclick="runBuild('package')">Build Package</button>
+          <button class="btn btn-secondary" onclick="runBuild('infra')">Build Infrastructure</button>
+        </div>
+        <div class="output" id="build-output"></div>
+      </div>
+
+      <!-- Run Tab -->
+      <div id="run-tab" class="tab-content">
+        <h2>Service Control</h2>
+        <div class="button-group">
+          <button class="btn btn-success" id="start-btn" onclick="startServices()">▶️ Start Services</button>
+          <button class="btn btn-danger" onclick="stopServices()">⏹️ Stop Services</button>
+        </div>
+        <div class="output" id="run-output"></div>
+      </div>
+
+      <!-- Logs Tab -->
+      <div id="logs-tab" class="tab-content">
+        <h2>Service Logs</h2>
+        <div class="button-group">
+          <button class="btn btn-secondary" onclick="showLogs('ui')">UI Logs</button>
+          <button class="btn btn-secondary" onclick="showLogs('manager')">Manager Logs</button>
+          <button class="btn btn-secondary" onclick="showLogs('keycloak')">Keycloak Logs</button>
+        </div>
+        <div class="logs-viewer" id="logs-viewer"></div>
+      </div>
+    </div>
+
+    <footer>
+      <p>Dev Dashboard v1.0 | <a href="http://localhost:8080" target="_blank">Main App</a> | <a href="#" onclick="alert('Dev Dashboard at localhost:9090')">About</a></p>
+    </footer>
+  </div>
+
+  <script>
+    let currentMode = 'local';
+    const API_BASE = '/api';
+
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-content').forEach(tab => {
+        tab.classList.remove('active');
+      });
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.remove('active');
+      });
+      document.getElementById(tabName + '-tab').classList.add('active');
+      event.target.classList.add('active');
+    }
+
+    function updateMode() {
+      currentMode = document.querySelector('input[name="mode"]:checked').value;
+      console.log('Mode changed to:', currentMode);
+    }
+
+    async function refreshStatus() {
+      try {
+        const res = await fetch(`${API_BASE}/status`);
+        const data = await res.json();
+
+        updateStatusDisplay('ui', data.ui_health === '200', data.ui_running);
+        updateStatusDisplay('manager', data.manager_health === '200', data.manager_running);
+        updateStatusDisplay('keycloak', data.keycloak_health === '200', data.keycloak_running);
+      } catch (e) {
+        console.error('Failed to refresh status:', e);
+      }
+    }
+
+    function updateStatusDisplay(service, healthy, running) {
+      const elem = document.getElementById(service + '-status');
+      const icon = healthy ? '✅' : '❌';
+      const status = healthy ? 'Healthy' : 'Unreachable';
+      const runStatus = running ? '(Running)' : '(Stopped)';
+      elem.innerHTML = `<span class="${healthy ? 'healthy' : 'unhealthy'}">${icon} ${status} ${runStatus}</span>`;
+    }
+
+    async function runBuild(type) {
+      const output = document.getElementById('build-output');
+      output.innerHTML = '<div class="spinner"></div> Building...';
+
+      const endpoint = {
+        'tests': '/api/build/tests',
+        'package': '/api/build/package',
+        'infra': '/api/build/infra'
+      }[type];
+
+      try {
+        const res = await fetch(endpoint, { method: 'POST' });
+        const data = await res.json();
+        output.innerHTML = `<strong>${type.toUpperCase()}</strong>\n${data.output || 'No output'}`;
+        await refreshStatus();
+      } catch (e) {
+        output.innerHTML = `Error: ${e.message}`;
+      }
+    }
+
+    async function startServices() {
+      const output = document.getElementById('run-output');
+      output.innerHTML = '<div class="spinner"></div> Starting services...';
+
+      const endpoint = currentMode === 'local' ? '/api/start/local' : '/api/start/k8s';
+
+      try {
+        const res = await fetch(endpoint, { method: 'POST' });
+        const data = await res.json();
+        output.innerHTML = (data.messages || []).join('<br>') || 'Started';
+        await refreshStatus();
+      } catch (e) {
+        output.innerHTML = `Error: ${e.message}`;
+      }
+    }
+
+    async function stopServices() {
+      const output = document.getElementById('run-output');
+      output.innerHTML = '<div class="spinner"></div> Stopping services...';
+
+      try {
+        const res = await fetch('/api/stop', { method: 'POST' });
+        const data = await res.json();
+        output.innerHTML = (data.messages || []).join('<br>') || 'Stopped';
+        await refreshStatus();
+      } catch (e) {
+        output.innerHTML = `Error: ${e.message}`;
+      }
+    }
+
+    async function showLogs(service) {
+      const viewer = document.getElementById('logs-viewer');
+      viewer.innerHTML = '<div class="spinner"></div> Loading logs...';
+
+      try {
+        const res = await fetch(`/api/logs/${service}?lines=200`);
+        const data = await res.json();
+        viewer.textContent = data.logs || 'No logs available';
+      } catch (e) {
+        viewer.textContent = `Error: ${e.message}`;
+      }
+    }
+
+    // Auto-refresh status every 10 seconds
+    setInterval(refreshStatus, 10000);
+
+    // Initial status check
+    refreshStatus();
+  </script>
+</body>
+</html>

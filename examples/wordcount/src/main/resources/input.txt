@@ -1,0 +1,4 @@
+MapReduce makes distributed computation feel simple.
+Simple jobs break big data into small tasks.
+Tasks run in parallel, and parallel work is fast.
+Fast feedback helps us test word count examples.

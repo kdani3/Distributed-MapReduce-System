@@ -1,0 +1,1 @@
+map reduce is awesome kubernetes makes map reduce even more awesome

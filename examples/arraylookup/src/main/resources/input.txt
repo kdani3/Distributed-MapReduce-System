@@ -1,0 +1,8 @@
+inventory,0,apples
+inventory,1,bananas
+inventory,2,cherries
+inventory,3,dates
+catalog,0,alpha
+catalog,1,beta
+catalog,2,gamma
+catalog,3,delta

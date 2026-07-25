@@ -1,0 +1,13 @@
+#!/bin/sh
+# launcher script for the MapReduce CLI
+# finds the JAR relative to this script so it works from any directory
+
+DIR="$(cd "$(dirname "$0")" && pwd)"
+JAR="$DIR/target/mr.jar"
+
+if [ ! -f "$JAR" ]; then
+    echo "mr.jar not found — building first..."
+    cd "$DIR" && flatpak-spawn --host mvn package -q -DskipTests
+fi
+
+exec java -jar "$JAR" "$@"

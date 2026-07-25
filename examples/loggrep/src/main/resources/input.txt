@@ -1,0 +1,8 @@
+INFO 2026-05-22 user login accepted
+WARN 2026-05-22 cache miss on node-2
+ERROR 2026-05-22 failed to write checkpoint
+INFO 2026-05-22 job submitted successfully
+DEBUG 2026-05-22 map task 17 started
+WARN 2026-05-22 slow response from storage
+ERROR 2026-05-22 retry limit reached
+INFO 2026-05-22 job completed

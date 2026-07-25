@@ -1,0 +1,102 @@
+version: "3.9"
+
+# Local development stack — mirrors the Kubernetes services without K8s overhead.
+# Start with: docker compose up -d
+
+services:
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB:       mapreduce
+      POSTGRES_USER:     mapreduce
+      POSTGRES_PASSWORD: mapreduce-secret
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mapreduce"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  minio:
+    image: quay.io/minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER:     minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin-secret
+    ports:
+      - "9000:9000"
+      - "9001:9001"    # Web console: http://localhost:9001
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:25.0
+    command: start-dev
+    environment:
+      KEYCLOAK_ADMIN:          admin
+      KEYCLOAK_ADMIN_PASSWORD: admin-secret
+      KC_DB:                   postgres
+      KC_DB_URL:               jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME:          mapreduce
+      KC_DB_PASSWORD:          mapreduce-secret
+      KC_HOSTNAME_STRICT:      "false"
+      KC_HTTP_ENABLED:         "true"
+    ports:
+      - "8180:8080"    # http://localhost:8180
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  manager-service:
+    build:
+      context: .
+      dockerfile: manager-service/Dockerfile
+    environment:
+      DB_HOST:              postgres
+      DB_PORT:              "5432"
+      DB_NAME:              mapreduce
+      DB_USER:              mapreduce
+      DB_PASSWORD:          mapreduce-secret
+      MINIO_ENDPOINT:       http://minio:9000
+      MINIO_ACCESS_KEY:     minioadmin
+      MINIO_SECRET_KEY:     minioadmin-secret
+      MINIO_BUCKET:         mapreduce
+      KEYCLOAK_ISSUER_URI:  http://keycloak:8080/realms/mapreduce
+      MANAGER_INTERNAL_URL: http://manager-service:8081
+      # In docker-compose there is no real K8s; workers are launched manually
+      K8S_NAMESPACE:        mapreduce
+      WORKER_IMAGE:         mapreduce/worker:latest
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+
+  ui-service:
+    build:
+      context: .
+      dockerfile: ui-service/Dockerfile
+    environment:
+      MANAGER_BASE_URL:    http://manager-service:8081
+      KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/mapreduce
+      KEYCLOAK_ADMIN_URL:  http://keycloak:8080
+      KEYCLOAK_REALM:      mapreduce
+    ports:
+      - "8080:8080"
+    depends_on:
+      - manager-service
+
+volumes:
+  postgres-data:
+  minio-data:
